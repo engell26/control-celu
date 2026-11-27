@@ -1,9 +1,29 @@
-"""Servidor del control virtual de Xbox 360 (celu -> PC con Windows)."""
+"""Servidor del control virtual de Xbox 360 (celu -> PC con Windows).
+
+Rutas:
+  GET /                      pagina del control (static/index.html)
+  GET /ws?t=CLAVE            WebSocket del control (403 si la clave es mala)
+  GET /manifest.webmanifest  manifiesto de la PWA
+  GET /sw.js                 service worker (sin cache)
+  GET /icono-192.png, /icono-512.png
+
+Opciones:
+  --puerto N          puerto (8765)
+  --prueba            control falso que imprime el estado
+  --max-controles N   maximo de celus (4)
+  --adb RUTA          ruta de adb (si no, herramientas/platform-tools o PATH)
+  --sin-adb           no usar adb
+  --nueva-clave       regenera la clave guardada
+  --archivo-clave R   (oculta) archivo donde se guarda la clave (clave.txt)
+  --token T           (oculta) clave fija, no se guarda
+"""
 import argparse
 import asyncio
 import json
 import math
+import re
 import secrets
+import shutil
 import socket
 import sys
 import time
@@ -13,7 +33,8 @@ from aiohttp import web, WSMsgType
 
 AQUI = Path(__file__).resolve().parent
 MAX_BOTONES_MSG = 20
-TIEMPO_WATCHDOG = 0.5
+TIEMPO_WATCHDOG = 1.5
+UMBRAL_PAUSA = 0.3  # si entre dos mensajes pasa mas, se registra
 
 # Nombre del boton en el protocolo -> nombre en vgamepad.XUSB_BUTTON
 BOTONES = {
@@ -25,6 +46,14 @@ BOTONES = {
     "LEFT": "DPAD_LEFT", "RIGHT": "DPAD_RIGHT",
 }
 
+RUTAS_ESTATICAS = {
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/sw.js": ("sw.js", "application/javascript"),
+    "/icono-192.png": ("icono-192.png", "image/png"),
+    "/icono-512.png": ("icono-512.png", "image/png"),
+}
+RE_CLAVE = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
 vg = None  # se importa solo si no es modo prueba
 
 
@@ -33,6 +62,7 @@ class ControlFalso:
 
     def __init__(self, nombre="?"):
         self.nombre = nombre
+        print(f"Control virtual de {nombre} creado", flush=True)
         self.botones = set()
         self.lj = (0.0, 0.0)
         self.rj = (0.0, 0.0)
@@ -170,6 +200,125 @@ async def pagina(request):
     return web.FileResponse(AQUI / "static" / "index.html")
 
 
+def hacer_ruta_estatica(archivo, tipo):
+    async def manejador(request):
+        cabeceras = {"Cache-Control": "no-cache"} if archivo == "sw.js" else {}
+        return web.FileResponse(AQUI / "static" / archivo, headers={"Content-Type": tipo, **cabeceras})
+    return manejador
+
+
+def cargar_clave(ruta, nueva=False):
+    """Lee la clave guardada (si es valida) o genera y guarda una nueva."""
+    ruta = Path(ruta)
+    if not nueva:
+        try:
+            texto = ruta.read_text(encoding="utf-8").strip()
+            if RE_CLAVE.fullmatch(texto):
+                return texto
+        except OSError:
+            pass
+    clave = secrets.token_urlsafe(8)
+    try:
+        ruta.write_text(clave + "\n", encoding="utf-8")
+    except OSError as e:
+        print(f"No se pudo guardar la clave: {e}", flush=True)
+    return clave
+
+
+def parsear_dispositivos(texto):
+    """Parsea la salida de `adb devices` -> {serial: estado}."""
+    res = {}
+    for linea in texto.splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("List of devices") or linea.startswith("*"):
+            continue
+        partes = linea.split()
+        if len(partes) >= 2:
+            res[partes[0]] = partes[1]
+    return res
+
+
+def buscar_adb(ruta_opcion):
+    if ruta_opcion:
+        return ruta_opcion
+    base = AQUI / "herramientas" / "platform-tools"
+    for nombre in ("adb.exe", "adb"):
+        if (base / nombre).is_file():
+            return str(base / nombre)
+    return shutil.which("adb")
+
+
+async def ejecutar_adb(adb, *args, tiempo=5):
+    """Corre adb sin shell. Devuelve (codigo, salida)."""
+    proc = await asyncio.create_subprocess_exec(
+        adb, *args, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        salida, _ = await asyncio.wait_for(proc.communicate(), tiempo)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise
+    return proc.returncode, salida.decode("utf-8", "replace")
+
+
+async def vigilar_adb(app):
+    adb, puerto, token = app["adb"], app["puerto"], app["token"]
+    configurados = set()
+    activos = set()  # configurados con exito
+    avisados = set()
+    regla = [f"tcp:{puerto}", f"tcp:{puerto}"]
+    while True:
+        try:
+            _, texto = await ejecutar_adb(adb, "devices")
+            disp = parsear_dispositivos(texto)
+            for serial in list(configurados | avisados):
+                if disp.get(serial) not in ("device", "unauthorized"):
+                    configurados.discard(serial)
+                    activos.discard(serial)
+                    avisados.discard(serial)
+            # Si el servidor de adb se reinicio, la redireccion se pierde aunque
+            # el celu siga conectado: se comprueba y se rehace.
+            for serial in list(activos):
+                _, lista = await ejecutar_adb(adb, "-s", serial, "reverse", "--list")
+                if not any(l.split()[-2:] == regla for l in lista.splitlines()):
+                    activos.discard(serial)
+                    configurados.discard(serial)
+            for serial, estado in disp.items():
+                if estado == "unauthorized" and serial not in avisados:
+                    avisados.add(serial)
+                    print("Acepta 'Permitir depuracion USB' en el celu.", flush=True)
+                elif estado == "device" and serial not in configurados:
+                    codigo, salida = await ejecutar_adb(
+                        adb, "-s", serial, "reverse", f"tcp:{puerto}", f"tcp:{puerto}")
+                    if codigo == 0:
+                        configurados.add(serial)
+                        activos.add(serial)
+                        avisados.discard(serial)
+                        print("Celu conectado por USB (adb). Abre en Chrome del celu: "
+                              f"http://localhost:{puerto}/?t={token}", flush=True)
+                    else:
+                        print(f"adb reverse fallo para {serial}: {salida.strip()}", flush=True)
+                        configurados.add(serial)  # no repetir el aviso cada 3 s
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"adb: {e!r}", flush=True)
+        await asyncio.sleep(3)
+
+
+async def ctx_adb(app):
+    tarea = None
+    if app["adb"]:
+        tarea = asyncio.create_task(vigilar_adb(app))
+    yield
+    if tarea:
+        tarea.cancel()
+        try:
+            await tarea
+        except asyncio.CancelledError:
+            pass
+
+
 async def websocket(request):
     app = request.app
     token = request.query.get("t", "")
@@ -189,7 +338,11 @@ async def websocket(request):
     prueba = app["prueba"]
 
     try:
-        control = crear_control(prueba, f"Jugador {jugador}")
+        control = app["controles"].get(jugador)
+        if control is None:
+            # Se crea la primera vez y se queda conectado hasta cerrar el servidor.
+            control = crear_control(prueba, f"Jugador {jugador}")
+            app["controles"][jugador] = control
     except Exception as e:
         print(f"No se pudo crear el control virtual: {e}", flush=True)
         await ws.send_json({"error": "sin_driver"})
@@ -202,7 +355,7 @@ async def websocket(request):
     await ws.send_json({"jugador": jugador})
 
     botones = set()
-    ultimo = {"t": time.monotonic(), "sucio": False}
+    ultimo = {"t": time.monotonic(), "sucio": False, "log": 0.0}
 
     async def watchdog():
         while True:
@@ -225,7 +378,12 @@ async def websocket(request):
                 continue
             if estado is None:
                 continue
-            ultimo["t"] = time.monotonic()
+            ahora = time.monotonic()
+            pausa = ahora - ultimo["t"]
+            if pausa > UMBRAL_PAUSA and ahora - ultimo["log"] >= 1.0:
+                ultimo["log"] = ahora
+                print(f"Jugador {jugador}: pausa de {int(pausa * 1000)} ms", flush=True)
+            ultimo["t"] = ahora
             try:
                 nuevos = aplicar_estado(control, estado, botones, prueba)
             except Exception as e:
@@ -241,20 +399,25 @@ async def websocket(request):
             control.update()
         except Exception:
             pass
-        del control
-        usados.discard(jugador)
+        usados.discard(jugador)  # el control virtual se queda conectado
         print(f"Jugador {jugador} desconectado", flush=True)
     return ws
 
 
-def crear_app(token, prueba, max_controles):
+def crear_app(token, prueba, max_controles, adb=None, puerto=8765):
     app = web.Application()
+    app["adb"] = adb
+    app["puerto"] = puerto
+    app.cleanup_ctx.append(ctx_adb)
     app["token"] = token
     app["prueba"] = prueba
     app["max_controles"] = max_controles
     app["jugadores"] = set()
+    app["controles"] = {}  # numero de jugador -> control virtual (perezoso, persistente)
     app.router.add_get("/", pagina)
     app.router.add_get("/ws", websocket)
+    for ruta, (archivo, tipo) in RUTAS_ESTATICAS.items():
+        app.router.add_get(ruta, hacer_ruta_estatica(archivo, tipo))
     return app
 
 
@@ -265,12 +428,18 @@ def main():
                    help="usa un control falso que imprime el estado (sin vgamepad)")
     p.add_argument("--max-controles", type=int, default=4, help="maximo de celus (por defecto 4)")
     p.add_argument("--token", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--archivo-clave", default=str(AQUI / "clave.txt"), help=argparse.SUPPRESS)
+    p.add_argument("--nueva-clave", action="store_true", help="genera una clave nueva")
+    p.add_argument("--adb", default=None, help="ruta de adb")
+    p.add_argument("--sin-adb", action="store_true", help="no usar adb")
     args = p.parse_args()
 
+    app = crear_app(None, args.prueba, args.max_controles, None, args.puerto)
     if not args.prueba:
         try:
-            prueba_ctrl = crear_control(False)
-            del prueba_ctrl
+            # Crea el control del Jugador 1 ya, asi existe antes de abrir el juego
+            # (y comprueba que ViGEmBus esta instalado).
+            app["controles"][1] = crear_control(False, "Jugador 1")
         except Exception as e:
             print("No se pudo crear el control virtual de Xbox 360.")
             print(f"Detalle: {e}")
@@ -279,19 +448,25 @@ def main():
             print("Luego vuelve a abrir este programa.")
             sys.exit(1)
 
-    token = args.token or secrets.token_urlsafe(8)
+    token = args.token or cargar_clave(args.archivo_clave, args.nueva_clave)
+    adb = None if args.sin_adb else buscar_adb(args.adb)
     print("=" * 60)
     print("Control virtual listo.")
     if args.prueba:
         print("(MODO PRUEBA: control falso, no se crea ningun control real)")
-    print("Abre UNO de estos enlaces en Chrome del celu.")
-    print("Con Anclaje USB normalmente es el que empieza con 192.168.")
+    if adb:
+        print("Modo recomendado, con depuracion USB (adb): el link aparece cuando conectes el celu.")
+    else:
+        print("No se encontro adb, solo modo anclaje.")
+    print("Modo anclaje USB (sin giroscopio ni instalar app). Abre UNO de estos enlaces en Chrome del celu.")
+    print("Con anclaje USB normalmente es el que empieza con 192.168.")
     for ip in ips_locales():
         print(f"  http://{ip}:{args.puerto}/?t={token}")
     print("Para cerrar: Ctrl+C")
     print("=" * 60, flush=True)
 
-    app = crear_app(token, args.prueba, args.max_controles)
+    app["token"] = token
+    app["adb"] = adb
     web.run_app(app, host="0.0.0.0", port=args.puerto, print=None)
 
 

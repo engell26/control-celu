@@ -23,12 +23,12 @@ def puerto_libre():
 
 
 class Servidor:
-    def __init__(self, *extra):
+    def __init__(self, *extra, token=True):
         self.puerto = puerto_libre()
         self.lineas = []
         self.proc = subprocess.Popen(
-            [sys.executable, "-u", str(AQUI / "servidor.py"), "--prueba",
-             "--puerto", str(self.puerto), "--token", TOKEN, *extra],
+            [sys.executable, "-u", str(AQUI / "servidor.py"), "--prueba", "--sin-adb",
+             "--puerto", str(self.puerto), *(["--token", TOKEN] if token else []), *extra],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self._leer, daemon=True).start()
         for _ in range(100):
@@ -68,6 +68,28 @@ async def principal():
                 cuerpo = await r.text()
                 ok("(a) GET / 200 y HTML", r.status == 200 and "<html" in cuerpo)
 
+            for ruta, tipo in [("/manifest.webmanifest", "application/manifest+json"),
+                               ("/sw.js", "application/javascript"),
+                               ("/icono-192.png", "image/png"), ("/icono-512.png", "image/png")]:
+                async with s.get(base + ruta) as r:
+                    cuerpo_b = await r.read()
+                    ok(f"{ruta} 200 y {tipo}", r.status == 200 and r.headers["Content-Type"].startswith(tipo)
+                       and len(cuerpo_b) > 0)
+                    if ruta == "/manifest.webmanifest":
+                        man = json.loads(cuerpo_b)
+                        ok("manifest tiene los campos", all(k in man for k in (
+                            "name", "short_name", "id", "start_url", "scope", "display", "icons"))
+                           and any(i.get("purpose") == "maskable" for i in man["icons"]))
+                    if ruta == "/sw.js":
+                        ok("sw.js con Cache-Control no-cache", r.headers.get("Cache-Control") == "no-cache")
+                    if ruta.endswith(".png"):
+                        ok(f"{ruta} es PNG", cuerpo_b[:8] == b"\x89PNG\r\n\x1a\n")
+            for ruta in ("/servidor.py", "/static/../servidor.py", "/static/index.html", "/clave.txt"):
+                async with s.get(base + ruta) as r:
+                    ok(f"{ruta} -> 404", r.status == 404)
+            async with s.get(base + "/%2e%2e/servidor.py") as r:
+                ok("/%2e%2e/servidor.py -> 404", r.status == 404)
+
             try:
                 await s.ws_connect(f"{base}/ws?t=malo")
                 ok("(b) token malo -> 403", False)
@@ -98,8 +120,16 @@ async def principal():
             n = len(srv.lineas)
             await ws.send_json({"b": ["X"], "lx": 1})
             await asyncio.sleep(1.0)
+            ok("watchdog no actua antes de 1.5 s", "reset" not in "\n".join(srv.lineas[n:]))
+            await asyncio.sleep(1.0)
             nuevas = "\n".join(srv.lineas[n:])
-            ok("(e) sin mensajes >500ms -> reset", "reset" in nuevas and "botones=-" in nuevas)
+            ok("(e) sin mensajes >1.5 s -> reset", "reset" in nuevas and "botones=-" in nuevas)
+            n = len(srv.lineas)
+            await ws.send_json({"b": ["X"]})
+            await asyncio.sleep(0.4)
+            await ws.send_json({"b": []})
+            await asyncio.sleep(0.2)
+            ok("registra la pausa (>300 ms)", "Jugador 1: pausa de" in "\n".join(srv.lineas[n:]))
 
             await ws.send_str("x" * 5000)  # excede max_msg_size
             await asyncio.sleep(0.3)
@@ -124,10 +154,52 @@ async def principal():
             m = await ws3.receive_json(timeout=3)
             ok("numero de jugador se libera al desconectar", m == {"jugador": 1})
             await ws3.close()
+            await asyncio.sleep(0.2)
+            ws4 = await s.ws_connect(f"{base}/ws?t={TOKEN}")
+            await ws4.receive_json(timeout=3)
+            await ws4.close()
+            await asyncio.sleep(0.2)
+            creados = [l for l in srv.lineas if "creado" in l]
+            ok("el control del jugador 1 se reutiliza al reconectar (creado 1 vez)", len(creados) == 1)
     finally:
         srv.parar()
 
 
+def clave_persistente():
+    import tempfile
+    sys.path.insert(0, str(AQUI))
+    import servidor
+    with tempfile.TemporaryDirectory() as d:
+        arch = str(Path(d) / "clave.txt")
+        def arrancar(*extra):
+            srv = Servidor("--archivo-clave", arch, *extra, token=False)
+            srv.parar()
+            return Path(arch).read_text().strip()
+        c1 = arrancar()
+        ok("clave se guarda y es valida", bool(servidor.RE_CLAVE.fullmatch(c1)))
+        ok("reiniciar conserva la clave", arrancar() == c1)
+        ok("--nueva-clave la cambia", arrancar("--nueva-clave") != c1)
+        Path(arch).write_text("mal!")
+        ok("archivo invalido se regenera", bool(servidor.RE_CLAVE.fullmatch(arrancar())))
+        Path(arch).unlink()
+        Servidor("--archivo-clave", arch, token=True).parar()
+        ok("--token no se guarda", not Path(arch).exists())
+
+
+def adb_parseo():
+    sys.path.insert(0, str(AQUI))
+    from servidor import parsear_dispositivos as pd
+    ok("adb: vacio", pd("") == {})
+    ok("adb: solo cabecera", pd("List of devices attached\n\n") == {})
+    ok("adb: device", pd("List of devices attached\nABC123\tdevice\n\n") == {"ABC123": "device"})
+    ok("adb: unauthorized", pd("List of devices attached\nABC\tunauthorized\n") == {"ABC": "unauthorized"})
+    ok("adb: offline y varios", pd("List of devices attached\nA\toffline\nB\tdevice\n") ==
+       {"A": "offline", "B": "device"})
+    ok("adb: ignora lineas de daemon", pd("* daemon started successfully\nList of devices attached\nX\tdevice\n") == {"X": "device"})
+
+
 asyncio.run(principal())
+clave_persistente()
+adb_parseo()
 print(f"\n{sum(resultados)}/{len(resultados)} pruebas OK")
 sys.exit(0 if all(resultados) else 1)

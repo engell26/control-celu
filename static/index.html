@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Control</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#101216">
+<link rel="icon" type="image/png" href="/icono-192.png">
+<link rel="apple-touch-icon" href="/icono-192.png">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: none;
       user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -35,7 +39,7 @@
   #cruz .r { right: 0; top: 33%; width: 36%; height: 34%; border-radius: 0 1.2vh 1.2vh 0; }
   #cruz .c { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: #2a2e37; }
   #abxy { position: absolute; right: 3vh; top: 34vh; width: 46vh; height: 46vh; }
-  #abxy .btn { width: 15vh; height: 15vh; font-size: 6vh; color: #fff; border-color: #fff3; }
+  #A, #B, #X, #Y { width: 15vh; height: 15vh; font-size: 6vh; color: #fff; border-color: #fff3; }
   #Y { left: 15.5vh; top: 0; background: #d6b223; color: #222 !important; }
   #A { left: 15.5vh; bottom: 0; background: #2e9e44; }
   #X { left: 0; top: 15.5vh; background: #2f6fd0; }
@@ -43,16 +47,41 @@
   #A.on { background: #55dd70; } #B.on { background: #ff6666; }
   #X.on { background: #6aa0ff; } #Y.on { background: #ffe14d; }
   #centro { position: absolute; top: 3vh; left: 50%; transform: translateX(-50%); display: flex; gap: 2vh; }
-  #centro .btn { position: static; width: 15vh; height: 10vh; font-size: 3vh; }
+  #centro .btn { position: static; width: 15vh; height: 10vh; }
+  #BACK, #GUIDE, #START { font-size: 3vh; }
   #estado { position: absolute; top: 16vh; left: 50%; transform: translateX(-50%); font-size: 3vh;
       padding: 0.5vh 2vh; border-radius: 2vh; background: #000a; text-align: center; max-width: 60vh; }
   #estado.ok { color: #6be07f; } #estado.mal { color: #ff9c6b; }
-  #full { position: absolute; top: 25vh; left: 50%; transform: translateX(-50%); font-size: 3vh;
-      padding: 1vh 2vh; border-radius: 1.5vh; background: #2a2e37; color: #ddd; border: 0.4vh solid #444a57;
-      white-space: nowrap; }
+  #fila2 { position: absolute; top: 25vh; left: 50%; transform: translateX(-50%); display: flex; gap: 2vh; }
+  .mini { font-size: 3vh; padding: 1vh 2vh; border-radius: 1.5vh; background: #2a2e37; color: #ddd;
+      border: 0.4vh solid #444a57; white-space: nowrap; font-family: inherit; line-height: 1.2; }
+  .mini.activo { border-color: #6be07f; color: #6be07f; }
+  #panel { display: none; position: fixed; inset: 0; z-index: 20; background: #101216;
+      align-items: center; justify-content: center; }
+  #panel, #panel * { touch-action: auto; user-select: auto; -webkit-user-select: auto; }
+  #panel .caja { width: 90vh; max-width: 94vw; font-size: 3.6vh; }
+  #panel h2 { margin: 0 0 2vh; font-size: 4.4vh; text-align: center; }
+  #panel .fila { display: flex; align-items: center; justify-content: space-between; margin: 1.6vh 0; gap: 2vh; }
+  #panel input[type=range] { width: 45vh; }
+  #panel input[type=checkbox] { width: 4vh; height: 4vh; }
+  #panel .fin { text-align: center; margin-top: 2vh; }
   #aviso, #sintoken { display: none; position: fixed; inset: 0; z-index: 10; background: #101216;
       align-items: center; justify-content: center; text-align: center; font-size: 6vmin; padding: 20px; }
   #sintoken { z-index: 11; }
+  body:not(.editando) .oculto { display: none !important; }
+  body.editando .oculto { opacity: 0.3; }
+  body.editando .mov { outline: 0.4vh dashed #8ab4ff; outline-offset: 0.3vh; cursor: move; }
+  body.editando .mov.sel { outline: 0.7vh solid #ffd34d; }
+  #barra { display: none; position: fixed; z-index: 15; top: 2vh; left: 50%; transform: translateX(-50%);
+      align-items: center; gap: 1.5vh; flex-wrap: wrap; justify-content: center; max-width: 96vw;
+      background: #1c1f26; border: 0.5vh solid #8ab4ff; border-radius: 2vh; padding: 1vh 2vh; font-size: 3vh; }
+  body.editando #barra { display: flex; }
+  #barra, #barra * { touch-action: auto; }
+  #barra input[type=range] { width: 28vh; }
+  #barra button:disabled { opacity: 0.4; }
+  #barraNombre { touch-action: none !important; cursor: move; min-width: 22vh; max-width: 32vh; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+  #panel .fin button { margin: 0 1vh; }
   @media (orientation: portrait) { #aviso { display: flex; } }
 </style>
 </head>
@@ -64,7 +93,11 @@
   <div class="btn" id="rb" data-b="RB">RB</div>
 
   <div id="estado" class="mal">Desconectado, reintentando...</div>
-  <div id="full">Pantalla completa</div>
+  <div id="fila2">
+    <button class="mini" id="full" type="button">Pantalla completa</button>
+    <button class="mini" id="giro" type="button">GIRO: APAGADO</button>
+    <button class="mini" id="ajb" type="button">&#9881;</button>
+  </div>
   <div id="centro">
     <div class="btn" id="BACK" data-b="BACK">BACK</div>
     <div class="btn" id="GUIDE" data-b="GUIDE">XBOX</div>
@@ -89,6 +122,26 @@
   <div class="btn" id="RS" data-b="RS">RS</div>
 </div>
 <div id="aviso">Gira el celu<br>(ponlo en horizontal)</div>
+<div id="panel">
+  <div class="caja">
+    <h2>Ajustes del giroscopio</h2>
+    <div class="fila"><label for="sens">Sensibilidad: <span id="sensV"></span></label>
+      <input type="range" id="sens" min="0.2" max="3" step="0.1"></div>
+    <div class="fila"><label for="anti">Antizona muerta: <span id="antiV"></span></label>
+      <input type="range" id="anti" min="0" max="0.3" step="0.01"></div>
+    <div class="fila"><label for="invH">Invertir horizontal</label><input type="checkbox" id="invH"></div>
+    <div class="fila"><label for="invV">Invertir vertical</label><input type="checkbox" id="invV"></div>
+    <div class="fin"><button class="mini" id="acomodar" type="button">Acomodar botones</button>
+      <button class="mini" id="listo" type="button">Listo</button></div>
+  </div>
+</div>
+<div id="barra">
+  <span id="barraNombre">Toca un elemento</span>
+  <input type="range" id="escalaR" min="0.5" max="2.5" step="0.05" value="1" disabled>
+  <button class="mini" id="ocultarB" type="button" disabled>Ocultar</button>
+  <button class="mini" id="resetB" type="button">Restablecer todo</button>
+  <button class="mini" id="finB" type="button">Listo</button>
+</div>
 <div id="sintoken">Abre el enlace completo que muestra el PC</div>
 
 <script>
@@ -96,6 +149,9 @@
   "use strict";
   var ZONA_MUERTA = 0.1;
   var token = new URLSearchParams(location.search).get("t");
+  function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function leer(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  if (token) guardar("clave", token); else token = leer("clave");
   var estadoEl = document.getElementById("estado");
 
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
@@ -107,26 +163,107 @@
   var ejes = { lx: 0, ly: 0, rx: 0, ry: 0 };
   var gatillos = { lt: 0, rt: 0 };
   var sucio = true;
+  var giroAporte = { rx: 0, ry: 0 };
+  function limitar(v) { return Math.max(-1, Math.min(1, v)); }
 
   function vibrar() { try { navigator.vibrate(15); } catch (e) {} }
 
-  function ponerBoton(nombre, activo) {
-    var antes = !!botones[nombre];
-    if (activo) botones[nombre] = true; else delete botones[nombre];
-    if (antes !== !!botones[nombre]) {
+  function editando() { return document.body.classList.contains("editando"); }
+
+  // INICIO logicaPura
+  var IDS = ["lt", "lb", "rt", "rb", "BACK", "GUIDE", "START", "joyL", "joyR", "LS", "RS",
+             "cruz", "A", "B", "X", "Y", "fila2"];
+
+  // Limpia un layout guardado: ids conocidos, numeros finitos en rango; lo invalido se ignora.
+  function validarLayout(obj) {
+    var limpio = {};
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return limpio;
+    function num(v, a, b) { return typeof v === "number" && isFinite(v) && v >= a && v <= b; }
+    IDS.forEach(function (id) {
+      if (!Object.prototype.hasOwnProperty.call(obj, id)) return;
+      var e = obj[id];
+      if (!e || typeof e !== "object") return;
+      if (!num(e.cx, 0, 1) || !num(e.cy, 0, 1) || !num(e.escala, 0.5, 2.5)) return;
+      limpio[id] = { cx: e.cx, cy: e.cy, escala: e.escala, oculto: id !== "fila2" && e.oculto === true };
+    });
+    return limpio;
+  }
+
+  // Duracion minima de una pulsacion: si se suelta antes de minMs, la liberacion se difiere.
+  // dep = { now(), setTimeout(f, ms), clearTimeout(id), aplicar(nombre, activo) }
+  function crearPulsador(minMs, dep) {
+    var desde = {}, pend = {};
+    return {
+      poner: function (nombre, activo) {
+        if (activo) {
+          if (pend[nombre] !== undefined) {          // se volvio a presionar: cancelar la liberacion
+            dep.clearTimeout(pend[nombre]); delete pend[nombre];
+            desde[nombre] = dep.now();
+          } else if (desde[nombre] === undefined) {
+            desde[nombre] = dep.now();
+            dep.aplicar(nombre, true);
+          }
+        } else {
+          if (desde[nombre] === undefined || pend[nombre] !== undefined) return;
+          var falta = minMs - (dep.now() - desde[nombre]);
+          if (falta > 0) {
+            pend[nombre] = dep.setTimeout(function () {
+              delete pend[nombre]; delete desde[nombre];
+              dep.aplicar(nombre, false);
+            }, falta);
+          } else {
+            delete desde[nombre];
+            dep.aplicar(nombre, false);
+          }
+        }
+      },
+      limpiar: function () {
+        Object.keys(pend).forEach(function (k) { dep.clearTimeout(pend[k]); });
+        pend = {}; desde = {};
+      }
+    };
+  }
+  // FIN logicaPura
+
+  // Cambia el estado del boton y lo envia de inmediato (sin esperar al tick).
+  function aplicarBoton(nombre, activo) {
+    var antes, ahora;
+    if (nombre === "LT" || nombre === "RT") {
+      var k = nombre === "LT" ? "lt" : "rt";
+      antes = gatillos[k] === 1;
+      gatillos[k] = activo ? 1 : 0;
+      ahora = activo;
+    } else {
+      antes = !!botones[nombre];
+      if (activo) botones[nombre] = true; else delete botones[nombre];
+      ahora = !!botones[nombre];
+    }
+    if (antes !== ahora) {
       sucio = true;
       if (activo) vibrar();
+      enviar();
     }
   }
+  var pulsador = crearPulsador(70, {
+    now: function () { return Date.now(); },
+    setTimeout: function (f, ms) { return setTimeout(f, ms); },
+    clearTimeout: function (id) { clearTimeout(id); },
+    aplicar: aplicarBoton
+  });
+  // Todos los botones y gatillos (incluida la cruceta y LS/RS) pasan por aqui.
+  function ponerBoton(nombre, activo) { pulsador.poner(nombre, activo); }
 
   function estadoActual() {
     var lista = Object.keys(botones).filter(function (n) { return n !== "LT" && n !== "RT"; });
-    return { b: lista, lx: ejes.lx, ly: ejes.ly, rx: ejes.rx, ry: ejes.ry,
+    return { b: lista, lx: ejes.lx, ly: ejes.ly,
+             rx: limitar(ejes.rx + giroAporte.rx), ry: limitar(ejes.ry + giroAporte.ry),
              lt: gatillos.lt, rt: gatillos.rt };
   }
 
   function soltarTodo() {
+    pulsador.limpiar();
     botones = {}; ejes = { lx: 0, ly: 0, rx: 0, ry: 0 }; gatillos = { lt: 0, rt: 0 };
+    giroAporte = { rx: 0, ry: 0 }; giroCrudo.x = 0; giroCrudo.y = 0;
     sucio = true;
     document.querySelectorAll(".on").forEach(function (e) { e.classList.remove("on"); });
     document.querySelectorAll(".perilla").forEach(function (p) { p.style.transform = ""; });
@@ -140,11 +277,10 @@
     function refrescar() {
       var activo = Object.keys(dedos).length > 0;
       el.classList.toggle("on", activo);
-      if (nombre === "LT") { var v = activo ? 1 : 0; if (gatillos.lt !== v) { gatillos.lt = v; sucio = true; if (v) vibrar(); } }
-      else if (nombre === "RT") { var w = activo ? 1 : 0; if (gatillos.rt !== w) { gatillos.rt = w; sucio = true; if (w) vibrar(); } }
-      else ponerBoton(nombre, activo);
+      ponerBoton(nombre, activo);
     }
     el.addEventListener("pointerdown", function (e) {
+      if (editando()) return;
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch (x) {}
       dedos[e.pointerId] = true; refrescar();
@@ -177,7 +313,7 @@
       Object.keys(partes).forEach(function (k) { ponerBoton(k, false); partes[k].classList.remove("on"); });
     }
     cruz.addEventListener("pointerdown", function (e) {
-      if (dedo !== null) return;
+      if (editando() || dedo !== null) return;
       e.preventDefault();
       dedo = e.pointerId;
       try { cruz.setPointerCapture(e.pointerId); } catch (x) {}
@@ -204,7 +340,8 @@
       var dy = e.clientY - (r.top + radio);
       var d = Math.sqrt(dx * dx + dy * dy);
       if (d > radio) { dx = dx / d * radio; dy = dy / d * radio; d = radio; }
-      perilla.style.transform = "translate(" + dx + "px," + dy + "px)";
+      var esc = r.width / base.offsetWidth || 1;  // el elemento puede estar escalado
+      perilla.style.transform = "translate(" + (dx / esc) + "px," + (dy / esc) + "px)";
       var vx = dx / radio, vy = dy / radio;
       if (d / radio < ZONA_MUERTA) { vx = 0; vy = 0; }
       ejes[claveX] = Math.round(vx * 1000) / 1000;
@@ -219,7 +356,7 @@
       ultimoSoltar = Date.now();
     }
     base.addEventListener("pointerdown", function (e) {
-      if (dedo !== null) return;
+      if (editando() || dedo !== null) return;
       e.preventDefault();
       dedo = e.pointerId;
       try { base.setPointerCapture(e.pointerId); } catch (x) {}
@@ -237,6 +374,7 @@
 
   // ---- Pantalla completa ----
   document.getElementById("full").addEventListener("click", function () {
+    if (editando()) return;
     var el = document.documentElement;
     var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen && el.webkitRequestFullscreen());
     Promise.resolve(p).then(function () {
@@ -244,13 +382,351 @@
     }).catch(function () {});
   });
 
+  try {
+    if (window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches)
+      document.getElementById("full").style.display = "none";
+  } catch (e) {}
+
+  // ---- Giroscopio ----
+  var ajustes = { sens: 1.0, anti: 0.15, invH: false, invV: false };
+  try {
+    var guardados = JSON.parse(leer("ajustes") || "{}");
+    if (typeof guardados.sens === "number" && guardados.sens >= 0.2 && guardados.sens <= 3) ajustes.sens = guardados.sens;
+    if (typeof guardados.anti === "number" && guardados.anti >= 0 && guardados.anti <= 0.3) ajustes.anti = guardados.anti;
+    ajustes.invH = guardados.invH === true;
+    ajustes.invV = guardados.invV === true;
+  } catch (e) {}
+
+  // INICIO giroAStick
+  function giroAStick(x, y, angulo, ajustes) {
+    var gx, gy;
+    if (angulo === 90) { gx = -x; gy = -y; }
+    else if (angulo === 270 || angulo === -90) { gx = x; gy = y; }
+    else return { rx: 0, ry: 0 };
+    if (ajustes.invH) gx = -gx;
+    if (ajustes.invV) gy = -gy;
+    function curva(r) {
+      if (!isFinite(r) || Math.abs(r) < 0.03) return 0;
+      var v = Math.abs(r) * ajustes.sens;
+      v = ajustes.anti + (1 - ajustes.anti) * Math.min(v, 1);
+      v = Math.max(-1, Math.min(1, v));
+      return r < 0 ? -v : v;
+    }
+    return { rx: curva(gx), ry: curva(gy) };
+  }
+  // FIN giroAStick
+
+  var NOMBRES_GIRO = ["APAGADO", "SOLO CON LT", "SIEMPRE"];
+  var seguro = window.isSecureContext === true;
+  var modoGiro = parseInt(leer("giro_modo"), 10);
+  if (!(modoGiro >= 0 && modoGiro <= 2) || !seguro) modoGiro = 0;
+  var giroCrudo = { x: 0, y: 0 };
+  var sensor = null, usandoMotion = false, giroActivo = false;
+  var giroBtn = document.getElementById("giro");
+
+  function anguloPantalla() {
+    return screen.orientation ? screen.orientation.angle : window.orientation;
+  }
+  function onMotion(e) {
+    var r = e.rotationRate;
+    if (!r) return;
+    var k = Math.PI / 180;
+    giroCrudo.x = (r.beta || 0) * k;
+    giroCrudo.y = (r.gamma || 0) * k;
+  }
+  function iniciarMotion() {
+    if (usandoMotion) return;
+    usandoMotion = true;
+    window.addEventListener("devicemotion", onMotion);
+  }
+  function iniciarSensor() {
+    if (sensor || usandoMotion) return;
+    if (typeof Gyroscope === "function") {
+      try {
+        var s = new Gyroscope({ frequency: 60 });
+        s.addEventListener("reading", function () { giroCrudo.x = s.x || 0; giroCrudo.y = s.y || 0; });
+        s.addEventListener("error", function () {
+          try { s.stop(); } catch (e) {}
+          if (sensor === s) { sensor = null; iniciarMotion(); }
+        });
+        s.start();
+        sensor = s;
+        return;
+      } catch (e) {}
+    }
+    iniciarMotion();
+  }
+  function detenerSensor() {
+    if (sensor) { try { sensor.stop(); } catch (e) {} sensor = null; }
+    if (usandoMotion) { window.removeEventListener("devicemotion", onMotion); usandoMotion = false; }
+    giroCrudo.x = 0; giroCrudo.y = 0;
+  }
+  function aplicarModoGiro() {
+    if (modoGiro === 0) detenerSensor(); else iniciarSensor();
+    giroBtn.textContent = "GIRO: " + NOMBRES_GIRO[modoGiro];
+    giroBtn.classList.toggle("activo", modoGiro !== 0);
+  }
+  function tickGiro() {
+    var permitido = !editando() && (modoGiro === 2 || (modoGiro === 1 && gatillos.lt === 1));
+    var n = permitido ? giroAStick(giroCrudo.x, giroCrudo.y, anguloPantalla(), ajustes) : { rx: 0, ry: 0 };
+    if (n.rx !== giroAporte.rx || n.ry !== giroAporte.ry) { giroAporte = n; sucio = true; }
+    if (permitido !== giroActivo) { giroActivo = permitido; refrescarEstado(); }
+  }
+  giroBtn.addEventListener("click", function () {
+    if (editando()) return;
+    if (!seguro) {
+      avisoTemporal("El giroscopio necesita entrar por localhost (mira el README)");
+      return;
+    }
+    modoGiro = (modoGiro + 1) % 3;
+    guardar("giro_modo", String(modoGiro));
+    aplicarModoGiro();
+    if (modoGiro === 0) giroActivo = false;
+    refrescarEstado();
+  });
+  aplicarModoGiro();
+
+  // ---- Panel de ajustes ----
+  var panel = document.getElementById("panel");
+  var campos = { sens: document.getElementById("sens"), anti: document.getElementById("anti"),
+                 invH: document.getElementById("invH"), invV: document.getElementById("invV") };
+  function pintarAjustes() {
+    campos.sens.value = ajustes.sens; campos.anti.value = ajustes.anti;
+    campos.invH.checked = ajustes.invH; campos.invV.checked = ajustes.invV;
+    document.getElementById("sensV").textContent = ajustes.sens.toFixed(1);
+    document.getElementById("antiV").textContent = ajustes.anti.toFixed(2);
+  }
+  function leerCampos() {
+    ajustes.sens = parseFloat(campos.sens.value) || 1;
+    ajustes.anti = parseFloat(campos.anti.value) || 0;
+    ajustes.invH = campos.invH.checked; ajustes.invV = campos.invV.checked;
+    guardar("ajustes", JSON.stringify(ajustes));
+    pintarAjustes();
+  }
+  Object.keys(campos).forEach(function (k) {
+    campos[k].addEventListener("input", leerCampos);
+    campos[k].addEventListener("change", leerCampos);
+  });
+  function abrirPanel() { soltarTodo(); pintarAjustes(); panel.style.display = "flex"; }
+  document.getElementById("ajb").addEventListener("click", function () { if (!editando()) abrirPanel(); });
+  document.getElementById("listo").addEventListener("click", function () { panel.style.display = "none"; });
+  document.getElementById("acomodar").addEventListener("click", function () {
+    panel.style.display = "none";
+    entrarEdicion();
+  });
+
+  // ---- Distribucion de botones (editor) ----
+  var NOMBRES_EL = { lt: "LT", lb: "LB", rt: "RT", rb: "RB", BACK: "BACK", GUIDE: "XBOX", START: "START",
+    joyL: "Joystick izquierdo", joyR: "Joystick derecho", LS: "LS", RS: "RS", cruz: "Cruceta",
+    A: "A", B: "B", X: "X", Y: "Y", fila2: "Fila 2 (giro y ajustes)" };
+  var appEl = document.getElementById("app");
+  var defs = {}, layoutActual = {}, layoutListo = false;
+  var selId = null, editId = null, ptrs = {}, arrastre = null, pellizco = null;
+  var barra = document.getElementById("barra");
+  var escalaR = document.getElementById("escalaR");
+  var ocultarB = document.getElementById("ocultarB");
+
+  function iniciarLayout() {
+    var W = appEl.clientWidth, H = appEl.clientHeight;
+    IDS.forEach(function (id) {            // 1) medir la posicion por defecto (segun el CSS)
+      var r = document.getElementById(id).getBoundingClientRect();
+      defs[id] = { cx: (r.left + r.width / 2) / W, cy: (r.top + r.height / 2) / H,
+                   wv: r.width / (H / 100), hv: r.height / (H / 100) };
+    });
+    IDS.forEach(function (id) {            // 2) sacarlos de sus contenedores y anclar a #app
+      var el = document.getElementById(id);
+      el.classList.add("mov");
+      if (el.parentNode !== appEl) appEl.appendChild(el);
+      el.style.position = "absolute"; el.style.right = "auto"; el.style.bottom = "auto"; el.style.margin = "0";
+      if (id === "fila2") el.style.transform = "none";
+    });
+    ["centro", "abxy"].forEach(function (c) { var n = document.getElementById(c); if (n) n.remove(); });
+    try { layoutActual = validarLayout(JSON.parse(leer("layout-v1") || "{}")); } catch (e) { layoutActual = {}; }
+    layoutListo = true;
+    aplicarLayout();
+  }
+
+  function entradaLayout(id) {
+    if (!layoutActual[id]) layoutActual[id] = { cx: defs[id].cx, cy: defs[id].cy, escala: 1, oculto: false };
+    return layoutActual[id];
+  }
+
+  function aplicarLayout() {
+    if (!layoutListo) return;
+    var W = appEl.clientWidth, H = appEl.clientHeight, vh = H / 100;
+    IDS.forEach(function (id) {
+      var d = defs[id], l = layoutActual[id] || { cx: d.cx, cy: d.cy, escala: 1, oculto: false };
+      var el = document.getElementById(id), w = d.wv * vh, hh = d.hv * vh;
+      el.style.width = w + "px"; el.style.height = hh + "px";
+      el.style.left = (l.cx * W - w / 2) + "px"; el.style.top = (l.cy * H - hh / 2) + "px";
+      el.style.scale = String(l.escala);
+      el.classList.toggle("oculto", l.oculto);
+    });
+  }
+
+  function seleccionar(id) {
+    selId = id;
+    IDS.forEach(function (i) { document.getElementById(i).classList.toggle("sel", i === id); });
+    document.getElementById("barraNombre").textContent = id ? NOMBRES_EL[id] : "Toca un elemento";
+    escalaR.disabled = !id;
+    ocultarB.disabled = !id || id === "fila2";
+    if (id) {
+      var l = layoutActual[id] || { escala: 1, oculto: false };
+      escalaR.value = l.escala;
+      ocultarB.textContent = l.oculto ? "Mostrar" : "Ocultar";
+    } else {
+      ocultarB.textContent = "Ocultar";
+    }
+  }
+
+  function ponerEscala(id, v) {
+    var e = entradaLayout(id);
+    e.escala = Math.max(0.5, Math.min(2.5, v));
+    escalaR.value = e.escala;
+    aplicarLayout();
+  }
+
+  function entrarEdicion() {
+    if (!layoutListo) return;
+    soltarTodo();
+    document.body.classList.add("editando");
+    seleccionar(null);
+  }
+  function salirEdicion() {
+    guardar("layout-v1", JSON.stringify(layoutActual));
+    document.body.classList.remove("editando");
+    seleccionar(null);
+    aplicarLayout();
+  }
+
+  function puntos() { return Object.keys(ptrs).map(function (k) { return ptrs[k]; }); }
+  function distancia(p) { return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
+
+  IDS.forEach(function (id) {
+    var el = document.getElementById(id);
+    el.addEventListener("pointerdown", function (e) {
+      if (!editando()) return;
+      e.preventDefault();
+      if (Object.keys(ptrs).length > 0 && editId !== id) return;
+      editId = id;
+      seleccionar(id);
+      try { el.setPointerCapture(e.pointerId); } catch (x) {}
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var n = Object.keys(ptrs).length;
+      if (n === 1) {
+        var l = entradaLayout(id);
+        arrastre = { pid: e.pointerId, ox: e.clientX - l.cx * appEl.clientWidth, oy: e.clientY - l.cy * appEl.clientHeight };
+      } else if (n === 2) {
+        arrastre = null;
+        pellizco = { d: Math.max(distancia(puntos()), 1), esc: entradaLayout(id).escala };
+      }
+    });
+    el.addEventListener("pointermove", function (e) {
+      if (!editando() || editId !== id || !ptrs[e.pointerId]) return;
+      ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (Object.keys(ptrs).length === 2 && pellizco) {
+        ponerEscala(id, pellizco.esc * distancia(puntos()) / pellizco.d);
+      } else if (arrastre && arrastre.pid === e.pointerId) {
+        var l = entradaLayout(id);
+        l.cx = Math.max(0, Math.min(1, (e.clientX - arrastre.ox) / appEl.clientWidth));
+        l.cy = Math.max(0, Math.min(1, (e.clientY - arrastre.oy) / appEl.clientHeight));
+        aplicarLayout();
+      }
+    });
+    function fin(e) {
+      if (!ptrs[e.pointerId]) return;
+      delete ptrs[e.pointerId];
+      var n = Object.keys(ptrs).length;
+      if (n < 2) pellizco = null;
+      arrastre = null;
+      if (n === 0) editId = null;
+    }
+    el.addEventListener("pointerup", fin);
+    el.addEventListener("pointercancel", fin);
+  });
+
+  escalaR.addEventListener("input", function () { if (selId) ponerEscala(selId, parseFloat(escalaR.value) || 1); });
+  ocultarB.addEventListener("click", function () {
+    if (!selId || selId === "fila2") return;
+    var e = entradaLayout(selId);
+    e.oculto = !e.oculto;
+    ocultarB.textContent = e.oculto ? "Mostrar" : "Ocultar";
+    aplicarLayout();
+  });
+  document.getElementById("resetB").addEventListener("click", function () {
+    if (!confirm("Volver todos los botones a su lugar original?")) return;
+    layoutActual = {};
+    try { localStorage.removeItem("layout-v1"); } catch (e) {}
+    seleccionar(null);
+    aplicarLayout();
+  });
+  document.getElementById("finB").addEventListener("click", salirEdicion);
+
+  // La barra se puede arrastrar por su titulo si tapa algo.
+  (function () {
+    var t = document.getElementById("barraNombre"), d = null;
+    t.addEventListener("pointerdown", function (e) {
+      var r = barra.getBoundingClientRect();
+      barra.style.transform = "none"; barra.style.left = r.left + "px"; barra.style.top = r.top + "px";
+      d = { pid: e.pointerId, ox: e.clientX - r.left, oy: e.clientY - r.top };
+      try { t.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    t.addEventListener("pointermove", function (e) {
+      if (!d || d.pid !== e.pointerId) return;
+      barra.style.left = Math.max(0, Math.min(window.innerWidth - barra.offsetWidth, e.clientX - d.ox)) + "px";
+      barra.style.top = Math.max(0, Math.min(window.innerHeight - barra.offsetHeight, e.clientY - d.oy)) + "px";
+    });
+    function fin() { d = null; }
+    t.addEventListener("pointerup", fin);
+    t.addEventListener("pointercancel", fin);
+  })();
+
+  // Se inicia en horizontal (los valores por defecto se miden con el layout horizontal).
+  var hashHecho = false;
+  function procesarHash() {
+    if (hashHecho) return;
+    hashHecho = true;
+    location.hash.replace(/^#/, "").split("&").forEach(function (parte) {
+      if (parte === "ajustes") abrirPanel();
+      else if (parte === "editar") entrarEdicion();
+      else if (parte.indexOf("layout=") === 0) {  // solo para pruebas: no se guarda
+        try { layoutActual = validarLayout(JSON.parse(decodeURIComponent(parte.slice(7)))); aplicarLayout(); } catch (e) {}
+      }
+    });
+  }
+  function intentarLayout() {
+    if (!layoutListo) {
+      if (window.innerWidth < window.innerHeight) return;
+      iniciarLayout();
+      procesarHash();
+    } else {
+      aplicarLayout();
+    }
+  }
+  window.addEventListener("resize", intentarLayout);
+  window.addEventListener("orientationchange", intentarLayout);
+  intentarLayout();
+
   // ---- Conexion ----
   var ws = null;
   var ultimoEnvio = 0;
 
-  function mostrar(texto, ok) {
-    estadoEl.textContent = texto;
-    estadoEl.className = ok ? "ok" : "mal";
+  var base = { texto: "Desconectado, reintentando...", ok: false, jugador: 0 };
+  var temporal = null;
+  function refrescarEstado() {
+    if (temporal) { estadoEl.textContent = temporal; estadoEl.className = "mal"; return; }
+    var t = base.jugador ? "Conectado \u2013 Jugador " + base.jugador + (giroActivo ? " \u00b7 giro" : "") : base.texto;
+    estadoEl.textContent = t;
+    estadoEl.className = base.ok ? "ok" : "mal";
+  }
+  function mostrar(texto, ok, jugador) {
+    base = { texto: texto, ok: ok, jugador: jugador || 0 };
+    refrescarEstado();
+  }
+  function avisoTemporal(texto) {
+    temporal = texto;
+    refrescarEstado();
+    setTimeout(function () { temporal = null; refrescarEstado(); }, 3500);
   }
 
   function enviar() {
@@ -269,14 +745,14 @@
     ws = sock;
     sock.onmessage = function (m) {
       var d; try { d = JSON.parse(m.data); } catch (e) { return; }
-      if (d.jugador) mostrar("Conectado – Jugador " + d.jugador, true);
+      if (d.jugador) mostrar("", true, d.jugador);
       else if (d.error === "lleno") mostrar("Ya hay demasiados controles conectados", false);
       else if (d.error) mostrar("Error en el PC: " + d.error, false);
     };
     sock.onopen = function () { sucio = true; };
     sock.onclose = function () {
       if (ws === sock) ws = null;
-      if (estadoEl.textContent.indexOf("demasiados") < 0) mostrar("Desconectado, reintentando...", false);
+      if (base.texto.indexOf("demasiados") < 0) mostrar("Desconectado, reintentando...", false);
       setTimeout(conectar, 1000);
     };
     sock.onerror = function () { try { sock.close(); } catch (e) {} };
@@ -287,8 +763,13 @@
   } else {
     conectar();
     setInterval(function () {
+      tickGiro();
       if (sucio || Date.now() - ultimoEnvio >= 100) enviar();
     }, 20);
+  }
+
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register("/sw.js").catch(function () {});
   }
 
   document.addEventListener("visibilitychange", function () {
