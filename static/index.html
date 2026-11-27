@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Control</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: none;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101216; color: #eee;
+      font-family: system-ui, sans-serif; overscroll-behavior: none; }
+  #app { position: fixed; inset: 0; }
+  .btn { position: absolute; display: flex; align-items: center; justify-content: center;
+      background: #2a2e37; border: 0.5vh solid #444a57; color: #ddd; font-weight: bold;
+      border-radius: 2vh; font-size: 4vh; }
+  .btn.on { background: #5a6070; border-color: #fff; transform: scale(0.95); }
+  .redondo { border-radius: 50%; }
+  #lt, #rt { top: 2vh; width: 28vh; height: 14vh; }
+  #lb, #rb { top: 18vh; width: 28vh; height: 12vh; }
+  #lt, #lb { left: 2vh; } #rt, #rb { right: 2vh; }
+  .base { position: absolute; border-radius: 50%; background: #1c1f26; border: 0.6vh solid #3a3f4b; }
+  .perilla { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%;
+      border-radius: 50%; background: #5b6272; border: 0.6vh solid #8a91a3; pointer-events: none; }
+  #joyL { left: 4vh; bottom: 16vh; width: 46vh; height: 46vh; }
+  #joyR { right: 51vh; bottom: 3vh; width: 36vh; height: 36vh; }
+  #LS { left: 52vh; top: 40vh; } #RS { right: 52vh; top: 40vh; }
+  #LS, #RS { width: 14vh; height: 11vh; font-size: 3.5vh; }
+  #cruz { position: absolute; left: 52vh; bottom: 3vh; width: 33vh; height: 33vh; }
+  #cruz .d { position: absolute; background: #2a2e37; border: 0.4vh solid #444a57; display: flex;
+      align-items: center; justify-content: center; font-size: 4vh; color: #ddd; }
+  #cruz .d.on { background: #5a6070; border-color: #fff; }
+  #cruz .u { left: 33%; top: 0; width: 34%; height: 36%; border-radius: 1.2vh 1.2vh 0 0; }
+  #cruz .dn { left: 33%; bottom: 0; width: 34%; height: 36%; border-radius: 0 0 1.2vh 1.2vh; }
+  #cruz .l { left: 0; top: 33%; width: 36%; height: 34%; border-radius: 1.2vh 0 0 1.2vh; }
+  #cruz .r { right: 0; top: 33%; width: 36%; height: 34%; border-radius: 0 1.2vh 1.2vh 0; }
+  #cruz .c { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: #2a2e37; }
+  #abxy { position: absolute; right: 3vh; top: 34vh; width: 46vh; height: 46vh; }
+  #abxy .btn { width: 15vh; height: 15vh; font-size: 6vh; color: #fff; border-color: #fff3; }
+  #Y { left: 15.5vh; top: 0; background: #d6b223; color: #222 !important; }
+  #A { left: 15.5vh; bottom: 0; background: #2e9e44; }
+  #X { left: 0; top: 15.5vh; background: #2f6fd0; }
+  #B { right: 0; top: 15.5vh; background: #c93a3a; }
+  #A.on { background: #55dd70; } #B.on { background: #ff6666; }
+  #X.on { background: #6aa0ff; } #Y.on { background: #ffe14d; }
+  #centro { position: absolute; top: 3vh; left: 50%; transform: translateX(-50%); display: flex; gap: 2vh; }
+  #centro .btn { position: static; width: 15vh; height: 10vh; font-size: 3vh; }
+  #estado { position: absolute; top: 16vh; left: 50%; transform: translateX(-50%); font-size: 3vh;
+      padding: 0.5vh 2vh; border-radius: 2vh; background: #000a; text-align: center; max-width: 60vh; }
+  #estado.ok { color: #6be07f; } #estado.mal { color: #ff9c6b; }
+  #full { position: absolute; top: 25vh; left: 50%; transform: translateX(-50%); font-size: 3vh;
+      padding: 1vh 2vh; border-radius: 1.5vh; background: #2a2e37; color: #ddd; border: 0.4vh solid #444a57;
+      white-space: nowrap; }
+  #aviso, #sintoken { display: none; position: fixed; inset: 0; z-index: 10; background: #101216;
+      align-items: center; justify-content: center; text-align: center; font-size: 6vmin; padding: 20px; }
+  #sintoken { z-index: 11; }
+  @media (orientation: portrait) { #aviso { display: flex; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="btn" id="lt" data-b="LT">LT</div>
+  <div class="btn" id="lb" data-b="LB">LB</div>
+  <div class="btn" id="rt" data-b="RT">RT</div>
+  <div class="btn" id="rb" data-b="RB">RB</div>
+
+  <div id="estado" class="mal">Desconectado, reintentando...</div>
+  <div id="full">Pantalla completa</div>
+  <div id="centro">
+    <div class="btn" id="BACK" data-b="BACK">BACK</div>
+    <div class="btn" id="GUIDE" data-b="GUIDE">XBOX</div>
+    <div class="btn" id="START" data-b="START">START</div>
+  </div>
+
+  <div class="base" id="joyL"><div class="perilla"></div></div>
+  <div class="btn" id="LS" data-b="LS">LS</div>
+  <div id="cruz">
+    <div class="c"></div>
+    <div class="d u">&#9650;</div><div class="d dn">&#9660;</div>
+    <div class="d l">&#9664;</div><div class="d r">&#9654;</div>
+  </div>
+
+  <div id="abxy">
+    <div class="btn redondo" id="Y" data-b="Y">Y</div>
+    <div class="btn redondo" id="X" data-b="X">X</div>
+    <div class="btn redondo" id="B" data-b="B">B</div>
+    <div class="btn redondo" id="A" data-b="A">A</div>
+  </div>
+  <div class="base" id="joyR"><div class="perilla"></div></div>
+  <div class="btn" id="RS" data-b="RS">RS</div>
+</div>
+<div id="aviso">Gira el celu<br>(ponlo en horizontal)</div>
+<div id="sintoken">Abre el enlace completo que muestra el PC</div>
+
+<script>
+(function () {
+  "use strict";
+  var ZONA_MUERTA = 0.1;
+  var token = new URLSearchParams(location.search).get("t");
+  var estadoEl = document.getElementById("estado");
+
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  // ---- Estado del control ----
+  var botones = {};            // nombre -> cantidad de dedos que lo sostienen
+  var ejes = { lx: 0, ly: 0, rx: 0, ry: 0 };
+  var gatillos = { lt: 0, rt: 0 };
+  var sucio = true;
+
+  function vibrar() { try { navigator.vibrate(15); } catch (e) {} }
+
+  function ponerBoton(nombre, activo) {
+    var antes = !!botones[nombre];
+    if (activo) botones[nombre] = true; else delete botones[nombre];
+    if (antes !== !!botones[nombre]) {
+      sucio = true;
+      if (activo) vibrar();
+    }
+  }
+
+  function estadoActual() {
+    var lista = Object.keys(botones).filter(function (n) { return n !== "LT" && n !== "RT"; });
+    return { b: lista, lx: ejes.lx, ly: ejes.ly, rx: ejes.rx, ry: ejes.ry,
+             lt: gatillos.lt, rt: gatillos.rt };
+  }
+
+  function soltarTodo() {
+    botones = {}; ejes = { lx: 0, ly: 0, rx: 0, ry: 0 }; gatillos = { lt: 0, rt: 0 };
+    sucio = true;
+    document.querySelectorAll(".on").forEach(function (e) { e.classList.remove("on"); });
+    document.querySelectorAll(".perilla").forEach(function (p) { p.style.transform = ""; });
+    enviar();
+  }
+
+  // ---- Botones normales y gatillos ----
+  document.querySelectorAll(".btn[data-b]").forEach(function (el) {
+    var nombre = el.dataset.b;
+    var dedos = {};
+    function refrescar() {
+      var activo = Object.keys(dedos).length > 0;
+      el.classList.toggle("on", activo);
+      if (nombre === "LT") { var v = activo ? 1 : 0; if (gatillos.lt !== v) { gatillos.lt = v; sucio = true; if (v) vibrar(); } }
+      else if (nombre === "RT") { var w = activo ? 1 : 0; if (gatillos.rt !== w) { gatillos.rt = w; sucio = true; if (w) vibrar(); } }
+      else ponerBoton(nombre, activo);
+    }
+    el.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      try { el.setPointerCapture(e.pointerId); } catch (x) {}
+      dedos[e.pointerId] = true; refrescar();
+    });
+    function fin(e) { delete dedos[e.pointerId]; refrescar(); }
+    el.addEventListener("pointerup", fin);
+    el.addEventListener("pointercancel", fin);
+    el.addEventListener("lostpointercapture", fin);
+  });
+
+  // ---- Cruceta ----
+  (function () {
+    var cruz = document.getElementById("cruz");
+    var partes = { UP: cruz.querySelector(".u"), DOWN: cruz.querySelector(".dn"),
+                   LEFT: cruz.querySelector(".l"), RIGHT: cruz.querySelector(".r") };
+    var dedo = null;
+    function calcular(e) {
+      var r = cruz.getBoundingClientRect();
+      var nx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      var ny = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      var umbral = 0.3;
+      var dir = { UP: ny < -umbral, DOWN: ny > umbral, LEFT: nx < -umbral, RIGHT: nx > umbral };
+      Object.keys(dir).forEach(function (k) {
+        ponerBoton(k, dir[k]);
+        partes[k].classList.toggle("on", dir[k]);
+      });
+    }
+    function soltar() {
+      dedo = null;
+      Object.keys(partes).forEach(function (k) { ponerBoton(k, false); partes[k].classList.remove("on"); });
+    }
+    cruz.addEventListener("pointerdown", function (e) {
+      if (dedo !== null) return;
+      e.preventDefault();
+      dedo = e.pointerId;
+      try { cruz.setPointerCapture(e.pointerId); } catch (x) {}
+      calcular(e);
+    });
+    cruz.addEventListener("pointermove", function (e) { if (e.pointerId === dedo) calcular(e); });
+    function fin(e) { if (e.pointerId === dedo) soltar(); }
+    cruz.addEventListener("pointerup", fin);
+    cruz.addEventListener("pointercancel", fin);
+    cruz.addEventListener("lostpointercapture", fin);
+  })();
+
+  // ---- Joysticks ----
+  function crearJoystick(id, claveX, claveY, nombreBoton) {
+    var base = document.getElementById(id);
+    var perilla = base.querySelector(".perilla");
+    var dedo = null;
+    var ultimoSoltar = 0;
+    var apretado = false;
+    function mover(e) {
+      var r = base.getBoundingClientRect();
+      var radio = r.width / 2;
+      var dx = e.clientX - (r.left + radio);
+      var dy = e.clientY - (r.top + radio);
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d > radio) { dx = dx / d * radio; dy = dy / d * radio; d = radio; }
+      perilla.style.transform = "translate(" + dx + "px," + dy + "px)";
+      var vx = dx / radio, vy = dy / radio;
+      if (d / radio < ZONA_MUERTA) { vx = 0; vy = 0; }
+      ejes[claveX] = Math.round(vx * 1000) / 1000;
+      ejes[claveY] = Math.round(vy * 1000) / 1000;
+      sucio = true;
+    }
+    function soltar() {
+      dedo = null;
+      perilla.style.transform = "";
+      ejes[claveX] = 0; ejes[claveY] = 0; sucio = true;
+      if (apretado) { apretado = false; ponerBoton(nombreBoton, false); }
+      ultimoSoltar = Date.now();
+    }
+    base.addEventListener("pointerdown", function (e) {
+      if (dedo !== null) return;
+      e.preventDefault();
+      dedo = e.pointerId;
+      try { base.setPointerCapture(e.pointerId); } catch (x) {}
+      if (ultimoSoltar && Date.now() - ultimoSoltar < 300) { apretado = true; ponerBoton(nombreBoton, true); }
+      mover(e);
+    });
+    base.addEventListener("pointermove", function (e) { if (e.pointerId === dedo) mover(e); });
+    function fin(e) { if (e.pointerId === dedo) soltar(); }
+    base.addEventListener("pointerup", fin);
+    base.addEventListener("pointercancel", fin);
+    base.addEventListener("lostpointercapture", fin);
+  }
+  crearJoystick("joyL", "lx", "ly", "LS");
+  crearJoystick("joyR", "rx", "ry", "RS");
+
+  // ---- Pantalla completa ----
+  document.getElementById("full").addEventListener("click", function () {
+    var el = document.documentElement;
+    var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen && el.webkitRequestFullscreen());
+    Promise.resolve(p).then(function () {
+      try { return screen.orientation.lock("landscape"); } catch (e) {}
+    }).catch(function () {});
+  });
+
+  // ---- Conexion ----
+  var ws = null;
+  var ultimoEnvio = 0;
+
+  function mostrar(texto, ok) {
+    estadoEl.textContent = texto;
+    estadoEl.className = ok ? "ok" : "mal";
+  }
+
+  function enviar() {
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify(estadoActual())); } catch (e) {}
+      ultimoEnvio = Date.now();
+    }
+    sucio = false;
+  }
+
+  function conectar() {
+    var proto = location.protocol === "https:" ? "wss://" : "ws://";
+    var sock;
+    try { sock = new WebSocket(proto + location.host + "/ws?t=" + encodeURIComponent(token)); }
+    catch (e) { setTimeout(conectar, 1000); return; }
+    ws = sock;
+    sock.onmessage = function (m) {
+      var d; try { d = JSON.parse(m.data); } catch (e) { return; }
+      if (d.jugador) mostrar("Conectado – Jugador " + d.jugador, true);
+      else if (d.error === "lleno") mostrar("Ya hay demasiados controles conectados", false);
+      else if (d.error) mostrar("Error en el PC: " + d.error, false);
+    };
+    sock.onopen = function () { sucio = true; };
+    sock.onclose = function () {
+      if (ws === sock) ws = null;
+      if (estadoEl.textContent.indexOf("demasiados") < 0) mostrar("Desconectado, reintentando...", false);
+      setTimeout(conectar, 1000);
+    };
+    sock.onerror = function () { try { sock.close(); } catch (e) {} };
+  }
+
+  if (!token) {
+    document.getElementById("sintoken").style.display = "flex";
+  } else {
+    conectar();
+    setInterval(function () {
+      if (sucio || Date.now() - ultimoEnvio >= 100) enviar();
+    }, 20);
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) soltarTodo();
+  });
+  window.addEventListener("blur", soltarTodo);
+})();
+</script>
+</body>
+</html>
